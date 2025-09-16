@@ -11,17 +11,12 @@ final class KeyInterceptor {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
 
-    // Dual-role state
-    private var isControlDown = false
-    private var holdTimer: DispatchWorkItem?
-    private var isHold = false
-    private var controlSyntheticDown = false
-
-    // Threshold to decide tap vs hold
-    private let tapThreshold: DispatchTimeInterval = .milliseconds(200)
-
-    // Keep track of previous flags to detect press/release
+    // Track previous flags for modifiers
     private var previousFlags: CGEventFlags = []
+
+    // Double-tap detection
+    private var lastControlPressTime: DispatchTime?
+    private let doubleTapThreshold: DispatchTimeInterval = .milliseconds(300) // 300ms for double-tap
 
     // MARK: - Lifecycle
 
@@ -74,55 +69,41 @@ final class KeyInterceptor {
         let flags = event.flags
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
 
-        // Only apply to right Control (keyCode 62)
+        // Only handle right Control (62)
         guard keyCode == 62 else {
             return Unmanaged.passRetained(event)
         }
-        
+
         let controlPressed = flags.contains(.maskControl)
         let controlPrev = previousFlags.contains(.maskControl)
-        
-        print("Right Control pressed? \(controlPressed), prev? \(controlPrev)")
 
-        // Detect Control press/release
+        // Debug log
+        // print("Right Control pressed? \(controlPressed), prev? \(controlPrev)")
+
         if type == .flagsChanged {
-            // Press
+            // Press detected
             if controlPressed && !controlPrev {
-                isControlDown = true
-                isHold = false
+                let now = DispatchTime.now()
 
-                // Schedule hold detection
-                let task = DispatchWorkItem { [weak self] in
-                    guard let self = self, self.isControlDown else { return }
-                    self.isHold = true
-                    // Post synthetic Control down to system
-                    self.sendControlDown()
-                    self.controlSyntheticDown = true
+                if let last = lastControlPressTime, now.uptimeNanoseconds - last.uptimeNanoseconds < 300_000_000 {
+                    // Double-tap detected → send F18
+                    sendTap(keyCode: 79) // F18
+                    lastControlPressTime = nil
+                    previousFlags = flags
+                    return nil // suppress original Control down for this press
+                } else {
+                    // First press → normal Control behavior
+                    lastControlPressTime = now
                 }
-                holdTimer = task
-                DispatchQueue.main.asyncAfter(deadline: .now() + tapThreshold, execute: task)
 
                 previousFlags = flags
-                return nil // suppress original Control
+                return Unmanaged.passRetained(event) // let system see Control down
             }
 
-            // Release
+            // Release detected
             else if !controlPressed && controlPrev {
-                if isHold {
-                    // Release synthetic Control
-                    if controlSyntheticDown {
-                        self.sendControlUp()
-                        controlSyntheticDown = false
-                    }
-                } else {
-                    // Tap → send F18
-                    holdTimer?.cancel()
-                    sendTap(keyCode: 79) // F18
-                }
-                isControlDown = false
-
                 previousFlags = flags
-                return nil // suppress original Control
+                return Unmanaged.passRetained(event) // let system see Control up
             }
 
             previousFlags = flags
@@ -146,20 +127,6 @@ final class KeyInterceptor {
 
     private func sendKeyUp(keyCode: Int64) {
         if let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keyCode), keyDown: false) {
-            e.post(tap: .cghidEventTap)
-        }
-    }
-
-    private func sendControlDown() {
-        if let e = CGEvent(keyboardEventSource: nil, virtualKey: 59, keyDown: true) {
-            e.flags = .maskControl
-            e.post(tap: .cghidEventTap)
-        }
-    }
-
-    private func sendControlUp() {
-        if let e = CGEvent(keyboardEventSource: nil, virtualKey: 59, keyDown: false) {
-            e.flags = []
             e.post(tap: .cghidEventTap)
         }
     }
