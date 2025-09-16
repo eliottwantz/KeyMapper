@@ -72,10 +72,17 @@ final class KeyInterceptor {
 
     fileprivate func process(event: CGEvent, type: CGEventType) -> Unmanaged<CGEvent>? {
         let flags = event.flags
+        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+
+        // Only apply to right Control (keyCode 62)
+        guard keyCode == 62 else {
+            return Unmanaged.passRetained(event)
+        }
+        
         let controlPressed = flags.contains(.maskControl)
         let controlPrev = previousFlags.contains(.maskControl)
         
-        print("Control pressed? \(controlPressed), Control prev? \(controlPrev)")
+        print("Right Control pressed? \(controlPressed), prev? \(controlPrev)")
 
         // Detect Control press/release
         if type == .flagsChanged {

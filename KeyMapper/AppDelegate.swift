@@ -16,23 +16,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         interceptor = KeyInterceptor()
         interceptor?.start()
         print("Started interceptor")
-        
-        // Create menu bar item
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem?.button?.title = "KM"
-
-        let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "Quit KeyMapper", action: #selector(quitApp), keyEquivalent: "q"))
-        statusItem?.menu = menu
+    
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         print("Terminating")
-    }
-    
-    @objc func quitApp() {
-        print("Quit App")
-        NSApp.terminate(nil)
     }
 }
 
@@ -41,6 +29,13 @@ struct SampleApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
+        MenuBarExtra("KM", systemImage: "characters.uppercase") {
+            Button("Quit KeyMapper") {
+                print("Quit App")
+                NSApp.terminate(nil)
+            }
+            .keyboardShortcut("q", modifiers: [.command])
+        }
         Settings {}
     }
 }
